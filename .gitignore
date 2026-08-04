@@ -1,0 +1,57 @@
+# ─── Environment ────────────────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+*.env
+
+# ─── Go ─────────────────────────────────────────────────────────────────────────
+bin/
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+/apps/api/internal/db/sqlc/*.go
+
+# ─── Node / Frontend ────────────────────────────────────────────────────────────
+node_modules/
+.next/
+out/
+build/
+.turbo/
+*.tsbuildinfo
+apps/web/.env.local
+apps/web/.env.production
+
+# ─── Docker ─────────────────────────────────────────────────────────────────────
+docker-compose.override.local.yml
+
+# ─── OS ─────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# ─── IDEs ────────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ─── Logs ────────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ─── Test Coverage ───────────────────────────────────────────────────────────────
+coverage/
+*.cover
+*.coverprofile

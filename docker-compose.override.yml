@@ -1,0 +1,21 @@
+# docker-compose.override.yml — development-only overrides
+# This file is NOT committed to production; it auto-merges with docker-compose.yml
+# when you run `docker compose up` locally.
+
+services:
+  postgres:
+    # Expose more verbose logging in dev
+    command: >
+      postgres
+      -c log_statement=all
+      -c log_duration=on
+      -c log_min_duration_statement=100
+
+  redis:
+    # Enable Redis keyspace notifications for dev debugging
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --notify-keyspace-events KEA

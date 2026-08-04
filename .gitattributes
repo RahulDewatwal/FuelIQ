@@ -1,0 +1,20 @@
+# Normalize line endings to LF on commit, checkout as LF on all platforms.
+* text=auto eol=lf
+
+# Shell scripts must always be LF (executed inside Linux containers)
+*.sh text eol=lf
+
+# Windows-native scripts can use CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Binary files - no line ending conversion
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.svg text eol=lf
+*.webp binary
+*.woff binary
+*.woff2 binary

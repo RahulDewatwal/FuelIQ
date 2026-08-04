@@ -1,0 +1,47 @@
+name: Database Migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      direction:
+        description: "Migration direction"
+        required: true
+        default: "up"
+        type: choice
+        options:
+          - up
+          - down
+
+jobs:
+  migrate:
+    name: Run Migrations (${{ inputs.environment }} / ${{ inputs.direction }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install golang-migrate
+        run: |
+          curl -L https://github.com/golang-migrate/migrate/releases/download/v4.17.0/migrate.linux-amd64.tar.gz | tar xvz
+          sudo mv migrate /usr/local/bin/migrate
+
+      - name: Run migrations (${{ inputs.direction }})
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          migrate -path ./migrations -database "$DATABASE_URL" ${{ inputs.direction }}
+
+      - name: Report migration version
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          migrate -path ./migrations -database "$DATABASE_URL" version
