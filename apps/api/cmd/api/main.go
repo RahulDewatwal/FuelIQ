@@ -12,6 +12,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/RahulDewatwal/fueliq/api/internal/auth"
 	"github.com/RahulDewatwal/fueliq/api/internal/config"
 	"github.com/RahulDewatwal/fueliq/api/internal/database"
 	"github.com/RahulDewatwal/fueliq/api/internal/logger"
@@ -43,13 +44,14 @@ func run() error {
 		zap.String("version", cfg.App.Version),
 		zap.String("env", cfg.App.Env),
 		zap.Int("port", cfg.App.Port),
+		zap.Bool("firebase_mock", cfg.Firebase.MockMode),
 	)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
+	startCtx, startCancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer startCancel()
 
 	// ─── Database ─────────────────────────────────────────────────────────────
-	db, err := database.NewPostgresPool(ctx, &cfg.Database)
+	db, err := database.NewPostgresPool(startCtx, &cfg.Database)
 	if err != nil {
 		return fmt.Errorf("init postgres: %w", err)
 	}
@@ -57,17 +59,49 @@ func run() error {
 	log.Info("postgres connected")
 
 	// ─── Redis ────────────────────────────────────────────────────────────────
-	rdb, err := database.NewRedisClient(ctx, &cfg.Redis)
+	rdb, err := database.NewRedisClient(startCtx, &cfg.Redis)
 	if err != nil {
 		return fmt.Errorf("init redis: %w", err)
 	}
 	defer func() { _ = rdb.Close() }()
 	log.Info("redis connected")
 
-	// ─── HTTP Server ──────────────────────────────────────────────────────────
-	srv := server.New(cfg, log, db, rdb)
+	// ─── Firebase Verifier ────────────────────────────────────────────────────
+	var firebaseVerifier auth.FirebaseVerifier
+	if cfg.Firebase.MockMode {
+		log.Warn("firebase mock mode enabled — NOT safe for production",
+			zap.String("mock_token_format", "mock:<uid>:<email>[:<name>[:<picture>]]"),
+		)
+		firebaseVerifier = auth.NewMockFirebaseVerifier()
+	} else {
+		firebaseVerifier, err = auth.NewFirebaseVerifier(
+			startCtx,
+			cfg.Firebase.CredentialsFile,
+			cfg.Firebase.CredentialsJSON,
+		)
+		if err != nil {
+			return fmt.Errorf("init firebase: %w", err)
+		}
+		log.Info("firebase admin sdk initialised")
+	}
 
-	// Start server in a goroutine so we can listen for shutdown signals
+	// ─── JWT Manager ──────────────────────────────────────────────────────────
+	jwtManager, err := auth.NewJWTManager(cfg.JWT.AccessTokenSecret, cfg.JWT.AccessTokenExpiry)
+	if err != nil {
+		return fmt.Errorf("init jwt manager: %w", err)
+	}
+
+	// ─── HTTP Server ──────────────────────────────────────────────────────────
+	deps := server.Dependencies{
+		DB:         db,
+		Redis:      rdb,
+		Firebase:   firebaseVerifier,
+		JWTManager: jwtManager,
+		Log:        log,
+	}
+
+	srv := server.New(cfg, deps)
+
 	serverErr := make(chan error, 1)
 	go func() {
 		log.Info("http server listening", zap.String("addr", srv.Addr()))
@@ -91,7 +125,7 @@ func run() error {
 	defer shutdownCancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("graceful shutdown failed: %w", err)
+		return fmt.Errorf("graceful shutdown: %w", err)
 	}
 
 	log.Info("server stopped gracefully")

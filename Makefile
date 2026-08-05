@@ -39,9 +39,19 @@ run: ## Run the API locally (requires .env)
 	@cp -n .env.example .env 2>/dev/null || true
 	$(GO) run $(API_DIR)/cmd/api/...
 
-test: ## Run all Go tests
+test: ## Run all Go tests with race detector
 	$(GO) test -race -coverprofile=coverage.out ./apps/api/...
 	$(GO) tool cover -func=coverage.out
+
+test-unit: ## Run fast unit tests (no Docker required)
+	$(GO) test -race ./apps/api/internal/auth/... \
+	              ./apps/api/internal/validator/... \
+	              ./apps/api/internal/handler/...
+
+test-cover: ## Generate HTML coverage report and open in browser
+	$(GO) test -race -coverprofile=coverage.out ./apps/api/...
+	$(GO) tool cover -html=coverage.out -o coverage.html
+	@echo "Coverage report: coverage.html"
 
 vet: ## Run go vet
 	$(GO) vet ./apps/api/...
@@ -82,9 +92,10 @@ web-install: ## Install frontend dependencies
 	cd apps/web && npm ci
 
 # ─── Tooling ─────────────────────────────────────────────────────────────────
-install-tools: ## Install golang-migrate and golangci-lint
+install-tools: ## Install golang-migrate, golangci-lint, swag
 	go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 	go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+	go install github.com/swaggo/swag/cmd/swag@latest
 
 sqlc-generate: ## Regenerate sqlc Go code from SQL queries
 	cd apps/api && sqlc generate
