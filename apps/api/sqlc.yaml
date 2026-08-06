@@ -16,6 +16,17 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         overrides:
-          # Map PostGIS geometry to []byte for now; Milestone 1 will use pgtype
-          - db_type: "geometry"
-            go_type: "[]byte"
+          # GEOGRAPHY(POINT) is serialised as WKT "POINT(lon lat)" strings.
+          # All spatial math (ST_DWithin, ST_Distance) stays inside SQL.
+          - db_type: "pg_catalog.geography"
+            go_type: "string"
+          - db_type: "geography"
+            go_type: "string"
+          # TIME columns mapped to pgtype.Time for nullable hour:minute handling.
+          - db_type: "pg_catalog.time"
+            go_type:
+              import: "github.com/jackc/pgx/v5/pgtype"
+              type: "Time"
+          # NUMERIC columns for lat/lon → float64 for ergonomic JSON.
+          - db_type: "pg_catalog.numeric"
+            go_type: "string"

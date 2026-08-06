@@ -18,6 +18,7 @@ type Config struct {
 	CORS     CORSConfig
 	JWT      JWTConfig
 	Firebase FirebaseConfig
+	Station  StationConfig
 }
 
 type AppConfig struct {
@@ -46,7 +47,18 @@ type CORSConfig struct {
 	AllowedOrigins string `mapstructure:"CORS_ALLOWED_ORIGINS"`
 }
 
-// JWTConfig holds settings for access and refresh token generation.
+// StationConfig holds station service tunables.
+type StationConfig struct {
+	// CacheTTL controls how long station data is cached in Redis.
+	CacheTTL time.Duration `mapstructure:"STATION_CACHE_TTL"`
+	// MaxRadiusKm is the hard ceiling on nearby-search radius accepted from clients.
+	MaxRadiusKm float64 `mapstructure:"STATION_MAX_RADIUS_KM"`
+	// DefaultRadiusKm is used when the client omits the radius parameter.
+	DefaultRadiusKm float64 `mapstructure:"STATION_DEFAULT_RADIUS_KM"`
+	// NearbyResultLimit is the maximum number of stations returned per nearby query.
+	NearbyResultLimit int `mapstructure:"STATION_NEARBY_RESULT_LIMIT"`
+}
+
 type JWTConfig struct {
 	// AccessTokenSecret must be at least 32 characters. Use: openssl rand -hex 32
 	AccessTokenSecret  string        `mapstructure:"JWT_ACCESS_TOKEN_SECRET"`
@@ -85,6 +97,10 @@ func Load() (*Config, error) {
 	v.SetDefault("JWT_ACCESS_TOKEN_EXPIRY", "15m")
 	v.SetDefault("JWT_REFRESH_TOKEN_EXPIRY", "720h") // 30 days
 	v.SetDefault("FIREBASE_MOCK_MODE", false)
+	v.SetDefault("STATION_CACHE_TTL", "5m")
+	v.SetDefault("STATION_MAX_RADIUS_KM", 50.0)
+	v.SetDefault("STATION_DEFAULT_RADIUS_KM", 5.0)
+	v.SetDefault("STATION_NEARBY_RESULT_LIMIT", 50)
 
 	// ─── .env file (non-fatal if missing) ─────────────────────────────────────
 	v.SetConfigFile(".env")
@@ -123,6 +139,13 @@ func Load() (*Config, error) {
 		AccessTokenSecret:  v.GetString("JWT_ACCESS_TOKEN_SECRET"),
 		AccessTokenExpiry:  v.GetDuration("JWT_ACCESS_TOKEN_EXPIRY"),
 		RefreshTokenExpiry: v.GetDuration("JWT_REFRESH_TOKEN_EXPIRY"),
+	}
+
+	cfg.Station = StationConfig{
+		CacheTTL:          v.GetDuration("STATION_CACHE_TTL"),
+		MaxRadiusKm:       v.GetFloat64("STATION_MAX_RADIUS_KM"),
+		DefaultRadiusKm:   v.GetFloat64("STATION_DEFAULT_RADIUS_KM"),
+		NearbyResultLimit: v.GetInt("STATION_NEARBY_RESULT_LIMIT"),
 	}
 
 	credFile := v.GetString("FIREBASE_CREDENTIALS_FILE")

@@ -8,6 +8,7 @@ import (
 	"github.com/RahulDewatwal/fueliq/api/internal/middleware"
 	"github.com/RahulDewatwal/fueliq/api/internal/repository"
 	"github.com/RahulDewatwal/fueliq/api/internal/service"
+	"github.com/RahulDewatwal/fueliq/api/internal/station"
 )
 
 // mountRoutes wires together all API route groups.
@@ -18,6 +19,9 @@ func mountRoutes(r *chi.Mux, cfg *config.Config, deps Dependencies) {
 	userRepo    := repository.NewUserRepository(deps.DB)
 	tokenRepo   := repository.NewTokenRepository(deps.DB)
 	sessionRepo := repository.NewSessionRepository(deps.DB)
+
+	stationRepo  := station.NewPostgresStationRepository(deps.DB)
+	stationCache := station.NewRedisStationCache(deps.Redis)
 
 	// ─── Services ──────────────────────────────────────────────────────────────
 	authSvc := service.NewAuthService(
@@ -31,9 +35,25 @@ func mountRoutes(r *chi.Mux, cfg *config.Config, deps Dependencies) {
 	)
 	userSvc := service.NewUserService(userRepo, deps.Log)
 
+	stationSvc := station.NewStationService(
+		stationRepo,
+		stationCache,
+		cfg.Station.CacheTTL,
+		cfg.Station.MaxRadiusKm,
+		cfg.Station.DefaultRadiusKm,
+		deps.Log,
+	)
+
 	// ─── Handlers ──────────────────────────────────────────────────────────────
-	authHandler := handler.NewAuthHandler(authSvc)
-	userHandler := handler.NewUserHandler(userSvc)
+	authHandler    := handler.NewAuthHandler(authSvc)
+	userHandler    := handler.NewUserHandler(userSvc)
+	stationHandler := station.NewStationHandler(
+		stationSvc,
+		cfg.Station.MaxRadiusKm,
+		cfg.Station.DefaultRadiusKm,
+		cfg.Station.NearbyResultLimit,
+		deps.Log,
+	)
 
 	// ─── v1 Routes ─────────────────────────────────────────────────────────────
 	r.Route("/v1", func(r chi.Router) {
@@ -45,21 +65,10 @@ func mountRoutes(r *chi.Mux, cfg *config.Config, deps Dependencies) {
 		r.Route("/auth", func(r chi.Router) {
 			r.Use(middleware.AuthRateLimiter())
 
-			// Google Sign-In: client sends Firebase ID token, we return JWT pair.
 			r.Post("/google", authHandler.GoogleLogin)
-
-			// Token refresh (rotation): old refresh token in → new pair out.
 			r.Post("/refresh", authHandler.Refresh)
-
-			// Logout: requires valid JWT, revokes refresh token.
 			r.With(middleware.Authenticate(deps.JWTManager)).
 				Post("/logout", authHandler.Logout)
-
-			// ── Phone OTP (deferred to post-MVP) ───────────────────────────────
-			// When Phone OTP is ready, add:
-			//   r.Post("/request-otp", authHandler.RequestOTP)
-			//   r.Post("/verify-otp",  authHandler.VerifyOTP)
-			// No changes to existing routes required.
 		})
 
 		// ── User profile endpoints (requires auth) ─────────────────────────────
@@ -69,6 +78,29 @@ func mountRoutes(r *chi.Mux, cfg *config.Config, deps Dependencies) {
 
 			r.Get("/me", userHandler.GetMe)
 			r.Patch("/me", userHandler.UpdateMe)
+		})
+
+		// ── Station endpoints ──────────────────────────────────────────────────
+		r.Route("/stations", func(r chi.Router) {
+			r.Use(middleware.APIRateLimiter())
+
+			// ── Public read endpoints (no auth) ─────────────────────────────────
+			// IMPORTANT: specific paths (/nearby, /search) must be declared before
+			// the /{id} wildcard to avoid chi routing ambiguity.
+			r.Get("/", stationHandler.List)
+			r.Get("/nearby", stationHandler.Nearby)
+			r.Get("/search", stationHandler.Search)
+			r.Get("/{id}", stationHandler.GetByID)
+
+			// ── Admin write endpoints (ADMIN role required) ──────────────────────
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.Authenticate(deps.JWTManager))
+				r.Use(middleware.RequireRole("ADMIN"))
+
+				r.Post("/", stationHandler.Create)
+				r.Patch("/{id}", stationHandler.Update)
+				r.Delete("/{id}", stationHandler.Delete)
+			})
 		})
 	})
 }

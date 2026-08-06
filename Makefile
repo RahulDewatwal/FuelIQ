@@ -12,7 +12,7 @@ DB_URL   ?= postgres://fueliq:fueliq_secret@localhost:5432/fueliq?sslmode=disabl
 MIGRATE_PATH := ./migrations
 
 .PHONY: help dev stop build test lint fmt vet migrate migrate-down migrate-status seed \
-        install-tools web-dev web-build clean
+        install-tools sqlc-install sqlc-generate web-dev web-build clean
 
 # ─── Default: print help ──────────────────────────────────────────────────────
 help: ## Show this help message
@@ -46,7 +46,8 @@ test: ## Run all Go tests with race detector
 test-unit: ## Run fast unit tests (no Docker required)
 	$(GO) test -race ./apps/api/internal/auth/... \
 	              ./apps/api/internal/validator/... \
-	              ./apps/api/internal/handler/...
+	              ./apps/api/internal/handler/... \
+	              ./apps/api/internal/station/...
 
 test-cover: ## Generate HTML coverage report and open in browser
 	$(GO) test -race -coverprofile=coverage.out ./apps/api/...
@@ -97,7 +98,10 @@ install-tools: ## Install golang-migrate, golangci-lint, swag
 	go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
 	go install github.com/swaggo/swag/cmd/swag@latest
 
-sqlc-generate: ## Regenerate sqlc Go code from SQL queries
+sqlc-install: ## Install sqlc code generator
+	go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+
+sqlc-generate: ## Regenerate sqlc Go code from SQL queries (requires running Postgres)
 	cd apps/api && sqlc generate
 
 # ─── Cleanup ─────────────────────────────────────────────────────────────────
